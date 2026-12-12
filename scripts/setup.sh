@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Set up a Decent tablet from a computer. Shows the plan first, and changes nothing until you type yes.
-# Usage: scripts/setup.sh [--cleanup] [--home] [--keep <pkg,pkg>] [--dry-run] [--yes] [--force] [--serial <id>]
+# Usage: scripts/setup.sh [--cleanup] [--home] [--keep <pkg,pkg>] [--update-decaid] [--dry-run] [--yes] [--force] [--serial <id>]
 #   --cleanup  only option 1: switch off the tested list of apps, Chrome as browser, sleep after 10 minutes
 #   --home     only option 2: Fossify Launcher as Home with Decaid, Decadent and Settings, swipe gestures
 #   --keep     leave these packages on (comma-separated ids from docs/packages.md)
+#   --update-decaid  replace an older Decaid with Decent's latest release (asked when you leave it out; never with --yes)
 #   Neither flag means both. --force runs on a model or firmware not listed in manifests/device.expect
 source "$(dirname "$0")/lib.sh"
-DRY=0 YES=0 FORCE="" SER="" CLEAN=0 HOMESCR=0 KEEP=""
+DRY=0 YES=0 FORCE="" SER="" CLEAN=0 HOMESCR=0 KEEP="" UPD=0
 while [ $# -gt 0 ]; do case "$1" in
   --dry-run) DRY=1; shift ;; --yes) YES=1; shift ;; --force) FORCE=--force; shift ;; --serial) SER="$2"; shift 2 ;;
-  --cleanup) CLEAN=1; shift ;; --keep) KEEP="$2"; shift 2 ;; --home) HOMESCR=1; shift ;;
-  -h|--help) sed -n '2,8p' "$0"; exit 0 ;; *) die "unknown option $1" ;; esac; done
+  --cleanup) CLEAN=1; shift ;; --keep) KEEP="$2"; shift 2 ;; --home) HOMESCR=1; shift ;; --update-decaid) UPD=1; shift ;;
+  -h|--help) sed -n '2,9p' "$0"; exit 0 ;; *) die "unknown option $1" ;; esac; done
 [ $CLEAN = 0 ] && [ $HOMESCR = 0 ] && CLEAN=1 HOMESCR=1
 select_device "$SER"
 R=/data/local/tmp/decent-setup
@@ -42,6 +43,9 @@ grep -v '^#' "$ROOT/manifests/apks.txt" | while read -r name pkg url sha; do
     tag="$(curl -fsSL -o /dev/null -w '%{url_effective}' "${url%/download/*}")" || tag=""; latest="${tag##*/v}"
     case "$latest" in [0-9]*) ;; *) echo "SKIP $name already installed (the latest release could not be read)"; continue ;; esac
     if [ "$have" = "$latest" ] || [ "$(printf '%s\n%s\n' "$have" "$latest" | sort -V | tail -1)" != "$latest" ]; then echo "SKIP $name $have is the latest"; continue; fi
+    # The update is the person's choice: the flag, or a yes at the question. --yes alone never updates.
+    if [ $UPD = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ]; then read -r -p "$name $have is on the tablet. Decent's latest release is $latest. Update it? It keeps its data. Type yes: " a </dev/tty || a=""; [ "$a" = yes ] && UPD=1; fi
+    if [ $UPD = 0 ]; then echo "SKIP $name $have kept (the latest is $latest; --update-decaid updates it)"; continue; fi
     echo "UPDATE $name $have to $latest"; UPDATED="$pkg"
   fi
   f="$CACHE/$name.apk"

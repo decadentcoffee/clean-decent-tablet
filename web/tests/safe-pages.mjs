@@ -127,15 +127,25 @@ try {
     await p.eval(`document.getElementById("preview-exit").click()`); await sleep(400);
     const after = await p.eval(visible);
     check("no WebUSB: start screen and preview exit", got[0] === false && got[1] === true && got[2] === false && inPreview === "review" && after === "start" && p.consoleErrors.length === 0, { got, inPreview, after, errors: p.consoleErrors }); await p.close(); }
-  { // An older Decaid on the tablet (D-46): the confirm screen offers the update ticked, and the run installs it and opens Decaid again.
+  { // An older Decaid on the tablet (D-46): the confirm screen offers the update unticked. Ticked, the run installs it and opens Decaid again; left alone, nothing is replaced.
     const p = await open("?safe=olddecaid&to=confirm");
     await until(p, `!document.getElementById("decaid-old").hidden`, 8000);
     const row = await p.eval(`({ old: document.getElementById("decaid-old").hidden, have: document.getElementById("decaid-have").hidden, on: document.getElementById("decaid-up").checked, vers: document.getElementById("decaid-old-vers").textContent })`);
-    await p.eval(`document.getElementById("confirm-go").click()`);
+    await p.eval(`document.getElementById("decaid-up").click(); document.getElementById("confirm-go").click()`);
     await until(p, `${visible} === "finish"`);
     const log = await p.eval(`(globalThis.safeModeLog || []).filter((c) => /decaid\\.apk|monkey/.test(c))`);
-    check("older Decaid: the update is offered and installed", row.old === false && row.have === true && row.on === true && row.vers === "This tablet has 0.9.3. Decent's latest release is 0.9.4." && log.length === 2 && /install .*decaid\.apk/.test(log[0]) && /^monkey -p net\.tadel\.reaprime/.test(log[1]) && p.consoleErrors.length === 0, { row, log, errors: p.consoleErrors });
+    check("older Decaid: the update is offered and installed", row.old === false && row.have === true && row.on === false && row.vers === "This tablet has 0.9.3. Decent's latest release is 0.9.4." && log.length === 2 && /install .*decaid\.apk/.test(log[0]) && /^monkey -p net\.tadel\.reaprime/.test(log[1]) && p.consoleErrors.length === 0, { row, log, errors: p.consoleErrors });
     await p.close();
+    for (const [name, url] of [["left unticked", "?safe=olddecaid&to=confirm"], ["Decadent's way in asks too", "?safe=olddecaid&for=decadent&to=confirm"]]) {
+      const k = await open(url);
+      await until(k, `!document.getElementById("decaid-old").hidden`, 8000);
+      const shown = await k.eval(`({ step: ${visible}, on: document.getElementById("decaid-up").checked })`);
+      await k.eval(`document.getElementById("confirm-go").click()`);
+      await until(k, `${visible} === "finish"`);
+      const kept = await k.eval(`(globalThis.safeModeLog || []).filter((c) => /decaid\\.apk|monkey -p net/.test(c))`);
+      check(`older Decaid, ${name}: Decaid is kept`, shown.step === "confirm" && shown.on === false && kept.length === 0, { shown, kept });
+      await k.close();
+    }
     const q = await open("?safe&to=confirm");
     await sleep(1500);
     const cur = await q.eval(`({ old: document.getElementById("decaid-old").hidden, have: document.getElementById("decaid-have").hidden })`);

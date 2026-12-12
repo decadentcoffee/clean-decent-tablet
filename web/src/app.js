@@ -351,6 +351,7 @@ async function readDecaidOld() {
 }
 function paintDecaidOld() {
   $("decaid-have").hidden = !decaidHave || !!decaidOld; $("decaid-old").hidden = !decaidOld; $("decaid-choice").hidden = decaidHave;
+  if (decaidOld) $("decaid-up").checked = false;
   if (decaidOld) $("decaid-old-vers").textContent = `This tablet has ${decaidOld.have}. Decent's latest release is ${decaidOld.latest}.`;
 }
 let changedAt = 0; // when the last change on the tablet finished: Android saves app states a little late
@@ -366,7 +367,7 @@ async function runSetup() {
     const decaid = APKS.find((a) => a.name === "decaid");
     let decaidBytes = null;
     const decaidFile = $("decaid-file").files[0];
-    const decaidUp = !!decaidOld && (FOR_DECADENT || $("decaid-up").checked);
+    const decaidUp = !!decaidOld && $("decaid-up").checked;
     if (decaidUp && DEMO) decaidBytes = new Uint8Array(1);
     if (((!decaidHave && $("decaid-add").checked) || decaidUp) && (decaidFile || !DEMO)) {
       // The page fetches Decent's latest release itself (this site passes it on unchanged), unless the person chose
@@ -870,7 +871,8 @@ async function toConfirm() {
   decaidHave = await isInstalled(APKS.find((a) => a.name === "decaid").pkg);
   $("decaid-add").checked = want.decaid; $("decaid-skip").checked = !want.decaid; $("decaid-get").hidden = !want.decaid;
   await readDecaidOld();
-  if (FOR_DECADENT) { runSetup(); return; }
+  // Decadent's way in has no confirm screen, except to ask about an older Decaid: the update is always a choice (D-46).
+  if (FOR_DECADENT && !decaidOld) { runSetup(); return; }
   paintDecaidOld();
   $("confirm-h").textContent = decaidHave ? "Ready to start" : "Decaid installation";
   nameDecaid();
