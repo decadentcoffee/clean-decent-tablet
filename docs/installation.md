@@ -130,7 +130,7 @@ Now join Wi-Fi: **Settings → Connections → Wi-Fi**.
 
 ## 6. Decaid
 
-Install Decent's latest release of Decaid, `net.tadel.reaprime`. The reference tablet runs 0.9.2 (updated inside Decaid on 16 Nov 2026).
+Install Decent's latest release of Decaid, `net.tadel.reaprime`. The reference tablet runs 0.9.2 (updated inside Decaid on 16 Nov 2026). When the tablet's Decaid is older than Decent's latest release, the webpage offers the update on its confirm screen and `scripts/setup.sh` installs it (D-46): Android replaces the app in place, so Decaid keeps its data, and the installer opens Decaid again afterwards.
 
 1. Download `decaid-android-latest.apk` from https://github.com/decentespresso/decaid/releases/latest. Check it against `decaid-latest-SHA256SUMS.txt` on the same page.
 2. Install it: `adb install decaid-android-latest.apk`.

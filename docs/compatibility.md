@@ -87,6 +87,8 @@ Labels: **Verified** = tested on a real device. **Documented** = from an officia
 | Webpage compatibility check | Chromium with a pretend tablet | Pass. Other model: refused, no options shown. SM-X133 on new firmware: warning, options only after accepting, runs with `--force`. Tested build: straight through |
 | `finish` steps on the reference tablet (Fossify 1.10.0, One UI 8.5, Chrome 156) | 9 Nov 2026 | **Verified:** `status`; `icons` (Chrome dragged onto Home, then removed); `launcher` (rows 4 → 3, columns 3 → 5, drawer switch back on; a second run skips); `place` (Settings removed, then dragged back to its cell; the two in place skipped); `updates` (both up to date, read correctly). **Not run:** tapping **Update** in Play, installing Decadent from scratch (it was already installed), `wifi` and `account-open` on a real tablet |
 | `finish` steps on the simulator | `tests/sim-tablet.sh` | Pass |
+| Update of an older Decaid (D-46), webpage | Chromium with a pretend tablet (`?safe=olddecaid`) | Pass. **Not run** on a tablet |
+| Update of an older Decaid (D-46), `scripts/setup.sh` | | **Not run** on a tablet |
 | Webpage last steps (Wi-Fi, account, Finish for me, fallbacks) | Chromium with a pretend tablet, including `?demo=manual` | Pass. Restart and reconnect over WebUSB **not run** on a real tablet |
 
 ## The webpage on a real tablet (18 Nov 2026)

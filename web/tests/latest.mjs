@@ -18,3 +18,15 @@ test("fails closed: no answer, no file, no checksum, another address", async () 
   await assert.rejects(latestApk(URL_OK, answer({ assets: [{ name: "decaid-android-latest.apk", digest: "md5:abc" }] })), /no checksum/);
   await assert.rejects(latestApk("https://example.test/decaid.apk", answer({})), /not a latest-release/);
 });
+
+test("an older Decaid is told from the latest, and a version that cannot be read is never called older", async () => {
+  const { olderVersion } = await import("../src/core.js");
+  assert.equal(olderVersion("0.9.3", "0.9.4"), true);
+  assert.equal(olderVersion("0.9.4", "0.9.4"), false);
+  assert.equal(olderVersion("0.9.10", "0.9.9"), false);
+  assert.equal(olderVersion("0.9", "0.9.1"), true);
+  assert.equal(olderVersion("v0.9.3", "0.10.0"), true);
+  assert.equal(olderVersion("1.0.0", "0.9.4"), false);
+  assert.equal(olderVersion("", "0.9.4"), false);
+  assert.equal(olderVersion("0.9.3", undefined), false);
+});

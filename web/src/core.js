@@ -71,6 +71,16 @@ export async function latestApk(url, fetchFn = fetch) {
   return { version: String(rel.tag_name || "").replace(/^v/, ""), sha: sha[1] };
 }
 
+// True when version `have` is older than `latest` ("0.9.3" against "0.9.4"). Numbers are compared part by part; a
+// version that cannot be read is never called older, so nothing is replaced on a guess.
+export function olderVersion(have, latest) {
+  const parts = (v) => { const m = /^v?(\d+(?:\.\d+)*)/.exec(String(v || "").trim()); return m ? m[1].split(".").map(Number) : null; };
+  const a = parts(have), b = parts(latest);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x < y; }
+  return false;
+}
+
 // STATUS lines into { home, browser, ..., apps: { pkg: state } }.
 export function parseStatus(lines) {
   const s = { apps: {} };

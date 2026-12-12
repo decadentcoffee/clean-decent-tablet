@@ -5,12 +5,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ASLEEP = "com.samsung.android.app.spage";
 const PKG = (i) => APPS[(i - 1) % APPS.length].pkg; // the i-th package, 1-based
 export class DemoTablet {
-  constructor(opts = {}) { this.done = !!opts.done; this.noDecaid = !!opts.noDecaid; this.original = !!opts.original; this.fail = opts.fail; this.manual = !!opts.manual; this.hold = !!opts.hold; this.pushed = []; this.wifi = opts.net === "wifi" || opts.net === "all"; this.account = opts.net === "all"; this.webapk = !!opts.decadent; this.slow = !!opts.slow; this.asks = opts.asks || 0; this.answers = opts.answers || 0; this.fossify = this.done; }
+  constructor(opts = {}) { this.done = !!opts.done; this.noDecaid = !!opts.noDecaid; this.oldDecaid = !!opts.oldDecaid; this.original = !!opts.original; this.fail = opts.fail; this.manual = !!opts.manual; this.hold = !!opts.hold; this.pushed = []; this.wifi = opts.net === "wifi" || opts.net === "all"; this.account = opts.net === "all"; this.webapk = !!opts.decadent; this.slow = !!opts.slow; this.asks = opts.asks || 0; this.answers = opts.answers || 0; this.fossify = this.done; }
   async prepare() {}
   async push(p) { this.pushed.push(p); }
   async run(c, onLine = () => {}) {
     (globalThis.safeModeLog ||= []).push(c); // what the page asked the tablet to do, for checking safe-mode runs
     if (c.includes("pm list packages net.tadel")) { if (this.noDecaid) return []; const l = "package:net.tadel.reaprime"; onLine(l); return [l]; }
+    if (c.includes("grep -m 1 versionName")) return [`    versionName=${this.oldDecaid && !this.pushed.some((p) => p.endsWith("decaid.apk")) ? "0.9.3" : "0.9.4"}`];
     const pk = (list) => list.map((p) => `package:${p}`);
     // Samsung Free is one Samsung switched off for lack of use: it reads as disabled, and the plan names it asleep.
     if (c === "pm list packages -d") return pk(this.done ? APPS.map((a) => a.pkg) : ["com.samsung.android.app.contacts", ASLEEP]);

@@ -1,6 +1,6 @@
 import { AdbDaemonWebUsbDeviceManager } from "@yume-chan/adb-daemon-webusb";
 import AdbWebCredentialStore from "@yume-chan/adb-credential-web";
-import { connectTablet, parseStatus, parseProgress, sha256, latestApk, REMOTE } from "./core.js";
+import { connectTablet, parseStatus, parseProgress, sha256, latestApk, olderVersion, REMOTE } from "./core.js";
 import { DemoTablet } from "./demo.js";
 import APPS from "./apps.json";
 
@@ -85,7 +85,7 @@ async function connect() {
   try {
     // Safe mode, hold=allow: the tablet never answers the Allow, as when its message is missed.
     if (DEMO && qs.get("hold") === "allow") await allowWait(null, new Promise(() => {}));
-    if (DEMO) tablet = new DemoTablet({ slow: !qs.get("to"), decadent: qs.get("decadent") === "installed", done: DEMO_KIND === "done", noDecaid: DEMO_KIND === "nodecaid", original: qs.get("original") === "1", manual: DEMO_KIND === "manual", net: qs.get("net") || (qs.get("to") === "finished" ? "all" : null), hold: qs.get("to") === "running", asks: +qs.get("asks") || 0, answers: qs.get("answers") !== null ? +qs.get("answers") : DEMO_KIND === "nodecaid" && qs.get("decaid") === "add" ? 4 : 0, fail: { model: "model", fail: "run", build: "build" }[DEMO_KIND] });
+    if (DEMO) tablet = new DemoTablet({ slow: !qs.get("to"), decadent: qs.get("decadent") === "installed", done: DEMO_KIND === "done", noDecaid: DEMO_KIND === "nodecaid", oldDecaid: DEMO_KIND === "olddecaid", original: qs.get("original") === "1", manual: DEMO_KIND === "manual", net: qs.get("net") || (qs.get("to") === "finished" ? "all" : null), hold: qs.get("to") === "running", asks: +qs.get("asks") || 0, answers: qs.get("answers") !== null ? +qs.get("answers") : DEMO_KIND === "nodecaid" && qs.get("decaid") === "add" ? 4 : 0, fail: { model: "model", fail: "run", build: "build" }[DEMO_KIND] });
     else {
       // A second Connect in one visit (after Back to start): let go of the first connection, or the tablet never answers.
       if (tablet) { const old = tablet; tablet = null; try { await old.close(); } catch {} }
@@ -337,6 +337,22 @@ async function installApk(a, bytes, onLine) {
 }
 
 let decaidHave = true;
+// { have, latest } when the tablet's Decaid is older than Decent's latest release (D-46); null when it is current,
+// absent, or GitHub did not answer. The install keeps Decaid's data: Android replaces the app in place.
+let decaidOld = null;
+async function readDecaidOld() {
+  decaidOld = null;
+  if (!decaidHave) return;
+  const decaid = APKS.find((a) => a.name === "decaid");
+  const line = (await tablet.run(`dumpsys package ${decaid.pkg} | grep -m 1 versionName`)).join(" ");
+  const have = (/versionName=(\S+)/.exec(line) || [])[1];
+  const latest = DEMO ? { version: "0.9.4" } : await latestApk(decaid.url).catch(() => null);
+  if (have && latest && olderVersion(have, latest.version)) decaidOld = { have, latest: latest.version };
+}
+function paintDecaidOld() {
+  $("decaid-have").hidden = !decaidHave || !!decaidOld; $("decaid-old").hidden = !decaidOld; $("decaid-choice").hidden = decaidHave;
+  if (decaidOld) $("decaid-old-vers").textContent = `This tablet has ${decaidOld.have}. Decent's latest release is ${decaidOld.latest}.`;
+}
 let changedAt = 0; // when the last change on the tablet finished: Android saves app states a little late
 async function isInstalled(pkg) { return (await tablet.run(`pm list packages ${pkg}`)).includes(`package:${pkg}`); }
 
@@ -350,11 +366,13 @@ async function runSetup() {
     const decaid = APKS.find((a) => a.name === "decaid");
     let decaidBytes = null;
     const decaidFile = $("decaid-file").files[0];
-    if (!decaidHave && $("decaid-add").checked && (decaidFile || !DEMO)) {
+    const decaidUp = !!decaidOld && (FOR_DECADENT || $("decaid-up").checked);
+    if (decaidUp && DEMO) decaidBytes = new Uint8Array(1);
+    if (((!decaidHave && $("decaid-add").checked) || decaidUp) && (decaidFile || !DEMO)) {
       // The page fetches Decent's latest release itself (this site passes it on unchanged), unless the person chose
       // a file of their own; either way the bytes are checked against the checksum GitHub lists before anything is installed.
-      $("run-title").textContent = decaidFile ? "Checking the Decaid file…" : "Downloading Decaid…";
-      if (decaidFile) decaidBytes = new Uint8Array(await decaidFile.arrayBuffer());
+      $("run-title").textContent = decaidFile && !decaidUp ? "Checking the Decaid file…" : "Downloading Decaid…";
+      if (decaidFile && !decaidUp) decaidBytes = new Uint8Array(await decaidFile.arrayBuffer());
       else {
         const res = await fetch("decaid-latest.apk").catch(() => null);
         if (!res || !res.ok) throw said("Decaid could not be downloaded. Check this computer's internet connection and try again. Nothing was installed.");
@@ -373,8 +391,10 @@ async function runSetup() {
       await installApk(fossify, bytes, on);
     }
     if (decaidBytes) {
-      $("run-title").textContent = "Installing Decaid…";
+      $("run-title").textContent = decaidUp ? "Updating Decaid…" : "Installing Decaid…";
       await installApk(decaid, decaidBytes, on);
+      // Android stops an app it replaces. Open Decaid again, so the machine gets its connection back.
+      if (decaidUp) { await tablet.run(`monkey -p ${decaid.pkg} -c android.intent.category.LAUNCHER 1`).catch(() => {}); decaidOld = null; }
     }
     const stopped = (out) => !out.some((l) => l.startsWith("OK ") && !l.includes("dry run"));
     const why = (out) => (out.find((l) => l.startsWith("FAIL")) || "FAIL The tablet stopped partway.").slice(5);
@@ -395,7 +415,7 @@ async function runSetup() {
     const refused = (out.join("\n").match(/Refused by Android: (\d+)/) || [])[1];
     shareText({ clean: wantClean, n: out.filter((l) => (parseProgress(l) || {}).kind === "DONE").length, home: wantHome });
     $("refused").textContent = refused && refused !== "0" ? `Android wouldn't switch off ${refused} of them, which is expected on some firmware.` : "";
-    $("fin-done").textContent = wantClean ? "The clean-up is done." : wantHome ? "The new Home screen is in." : decaidBytes ? "Decaid is installed." : "";
+    $("fin-done").textContent = wantClean ? "The clean-up is done." : wantHome ? "The new Home screen is in." : decaidBytes ? (decaidUp ? "Decaid is updated." : "Decaid is installed.") : "";
     if (wantClean || wantHome) changedAt = Date.now();
     busy = false; wantHomeDone = wantHome; ranChange = wantClean || wantHome || undid; show("finish"); startFinish();
   } catch (e) { stopRun(e); }
@@ -794,7 +814,7 @@ async function previewShow(to) {
   if (to === "next") { show("next"); return; }
   if (to === "confirm") {
     decaidHave = await isInstalled(APKS.find((a) => a.name === "decaid").pkg);
-    $("decaid-have").hidden = !decaidHave; $("decaid-choice").hidden = decaidHave;
+    await readDecaidOld(); paintDecaidOld();
     show("confirm"); return;
   }
   if (to === "running") {
@@ -849,8 +869,9 @@ let undid = false; // an undo ran in this visit: the tablet restarts before the 
 async function toConfirm() {
   decaidHave = await isInstalled(APKS.find((a) => a.name === "decaid").pkg);
   $("decaid-add").checked = want.decaid; $("decaid-skip").checked = !want.decaid; $("decaid-get").hidden = !want.decaid;
+  await readDecaidOld();
   if (FOR_DECADENT) { runSetup(); return; }
-  $("decaid-have").hidden = !decaidHave; $("decaid-choice").hidden = decaidHave;
+  paintDecaidOld();
   $("confirm-h").textContent = decaidHave ? "Ready to start" : "Decaid installation";
   nameDecaid();
   show("confirm");

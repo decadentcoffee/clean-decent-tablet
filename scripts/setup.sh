@@ -35,7 +35,15 @@ CACHE="$LOGS/apks"; mkdir -p "$CACHE"
 grep -v '^#' "$ROOT/manifests/apks.txt" | while read -r name pkg url sha; do
   [ -n "$name" ] || continue
   [ "$name" = fossify ] && [ $HOMESCR = 0 ] && continue
-  if remote pm list packages "$pkg" | grep -qx "package:$pkg"; then echo "SKIP $name already installed"; continue; fi
+  if remote pm list packages "$pkg" | grep -qx "package:$pkg"; then
+    # A latest-release app that is older on the tablet is replaced in place: it keeps its data (D-46).
+    case "$sha" in https://*) ;; *) echo "SKIP $name already installed"; continue ;; esac
+    have="$(remote dumpsys package "$pkg" | grep -m 1 versionName | sed 's/.*versionName=//' | tr -d '\r ' || true)"
+    tag="$(curl -fsSL -o /dev/null -w '%{url_effective}' "${url%/download/*}")" || tag=""; latest="${tag##*/v}"
+    case "$latest" in [0-9]*) ;; *) echo "SKIP $name already installed (the latest release could not be read)"; continue ;; esac
+    if [ "$have" = "$latest" ] || [ "$(printf '%s\n%s\n' "$have" "$latest" | sort -V | tail -1)" != "$latest" ]; then echo "SKIP $name $have is the latest"; continue; fi
+    echo "UPDATE $name $have to $latest"; UPDATED="$pkg"
+  fi
   f="$CACHE/$name.apk"
   case "$sha" in https://*) # a latest release: its checksum list names the file; a cached older file is fetched again
     sha="$(curl -fsSL "$sha" | awk -v n="${url##*/}" '$2==n {print $1}')"; [ -n "$sha" ] || die "could not read the checksum of the latest $name"
@@ -45,6 +53,8 @@ grep -v '^#' "$ROOT/manifests/apks.txt" | while read -r name pkg url sha; do
   got="$(shasum -a 256 "$f" | cut -d' ' -f1)"; [ "$got" = "$sha" ] || { rm -f "$f"; die "$name checksum does not match. Nothing installed."; }
   "${ADB[@]}" push "$f" "$R/$name.apk" </dev/null >/dev/null
   remote sh "$R/decent-setup.sh" install "$R/$name.apk" $FORCE | grep -vE '^(INFO|CHECK)'
+  # Android stops an app it replaces: open it again, so the machine gets its connection back.
+  if [ "${UPDATED:-}" = "$pkg" ]; then remote monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true; UPDATED=""; fi
 done
 if [ $CLEAN = 1 ]; then remote sh "$R/decent-setup.sh" cleanup $FORCE | grep -vE '^(SKIP|INFO|CHECK)'; fi
 if [ $HOMESCR = 1 ]; then remote sh "$R/decent-setup.sh" home $FORCE | grep -vE '^(SKIP|INFO|CHECK)'; fi
